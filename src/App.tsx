@@ -1,7 +1,7 @@
 import './App.css'
-import Citizen from './citizen/Citizen'
-import Vendor_reg from './vendor/Vendor_Reg'
-import Event from './event/Event'
+//import Citizen from './citizen/Citizen'
+//import Vendor_reg from './vendor/Vendor_Reg'
+//import Event from './event/Event'
 import MainPage from './MainPage'
 import {Routes, Route} from 'react-router-dom';
 import Login from './Login'
