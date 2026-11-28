@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import axios from "axios";
+import api from "../utils/api";
+import NavBar from "../NavBar";
 
 function Event()
 {
@@ -21,7 +22,7 @@ function Event()
     // LOAD CITY + EVENTS
     useEffect(function()
     {
-        axios.get("http://localhost:2002/event/cities")
+        api.get("/event/cities")
         .then(function(res)
         {
             setCities(res.data);
@@ -32,7 +33,7 @@ function Event()
         });
 
 
-        axios.get("http://localhost:2002/event/events")
+        api.get("/event/events")
         .then(function(res)
         {
             setEvents(res.data);
@@ -80,8 +81,8 @@ function Event()
 
         setLoadingServices(true);
 
-        axios.post(
-            "http://localhost:2002/event/services",
+        api.post(
+            "/event/services",
             {
                 event: selectedEvent
             }
@@ -126,8 +127,8 @@ function Event()
         setLoadingVendors(true);
 
 
-        axios.post(
-            "http://localhost:2002/event/vendors",
+        api.post(
+            "/event/vendors",
             {
                 city: city,
                 service: service
@@ -954,7 +955,9 @@ function Event()
             `}</style>
 
 
-            {/* TOP BLACK BAR */}
+            <NavBar page="events" />
+            {/* LEGACY HEADER REPLACED BY EVENTRA NAVBAR */
+            false && (<>
 
             <div className="top-bar"></div>
 
@@ -985,6 +988,7 @@ function Event()
                 </div>
 
             </nav>
+            </>)}
 
 
             {/* MAIN */}
