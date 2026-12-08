@@ -1,5 +1,5 @@
 
-import React, { useState } from "react";
+import  { useState } from "react";
 import Citizen from "./Citizen";
 import "./CitizenDash.css";
 
