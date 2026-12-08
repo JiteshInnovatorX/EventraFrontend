@@ -4,13 +4,13 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import MainPage from "./MainPage";
 import Login from "./Login";
 import Signup from "./Signup";
-import Citizen from "./citizen/Citizen";
 import Vendor_reg from "./vendor/Vendor_Reg";
 import VendorDashboard from "./vendor/VendorDashboard";
 import Event from "./event/Event";
 import Admin from "./admin/Admin";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import type { UserRole } from "./context/AuthContext";
+import CitizenDash from "./citizen/CitizenDash";
 
 function ProtectedRoute({
     allowedRoles,
@@ -63,11 +63,11 @@ function App() {
                     path="/citizen"
                     element={
                         <ProtectedRoute allowedRoles={["citizen", "admin"]}>
-                            <Citizen />
+                            <CitizenDash/>
                         </ProtectedRoute>
                     }
                 />
-
+               
                 <Route
                     path="/vendor-reg"
                     element={
