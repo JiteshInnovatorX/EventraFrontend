@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState } from "react";
+import  { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import api from "../utils/api";
 import { useAuth } from "../context/AuthContext";
