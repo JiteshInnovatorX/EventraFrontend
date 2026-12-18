@@ -1,1487 +1,514 @@
+
 import { useEffect, useState } from "react";
 import api from "../utils/api";
-import NavBar from "../NavBar";
+import "./Event.css";
 
-function Event()
-{
-    let [cities, setCities] = useState<string[]>([]);
-    let [city, setCity] = useState("");
+type EventOption = { event: string };
 
-    let [events, setEvents] = useState<any[]>([]);
-    let [event, setEvent] = useState("");
+type Vendor = {
+    _id?: string;
+    name?: string;
+    business?: string;
+    emailid?: string;
+    contact?: string;
+    city?: string;
+    area?: string;
+    address?: string;
+    website?: string;
+    insta?: string;
+    shoppicurl?: string;
+    selectedCategories?: string[];
+};
 
-    let [services, setServices] = useState<string[]>([]);
-    let [service, setService] = useState("");
+function Event() {
+    const [cities, setCities] = useState<string[]>([]);
+    const [city, setCity] = useState("");
+    const [events, setEvents] = useState<EventOption[]>([]);
+    const [selectedEvent, setSelectedEvent] = useState("");
+    const [services, setServices] = useState<string[]>([]);
+    const [service, setService] = useState("");
+    const [vendors, setVendors] = useState<Vendor[]>([]);
+    const [loadingServices, setLoadingServices] = useState(false);
+    const [loadingVendors, setLoadingVendors] = useState(false);
+    const [errorMessage, setErrorMessage] = useState("");
 
-    let [vendors, setVendors] = useState<any[]>([]);
+    const [favouriteIds, setFavouriteIds] = useState<string[]>([]);
+    const [ratingSummary, setRatingSummary] = useState<
+        Record<string, { averageRating: number; totalRatings: number }>
+    >({});
+    const [myRatings, setMyRatings] = useState<Record<string, number>>({});
 
-    let [loadingServices, setLoadingServices] = useState(false);
-    let [loadingVendors, setLoadingVendors] = useState(false);
-
-
-    // LOAD CITY + EVENTS
-    useEffect(function()
-    {
+    useEffect(() => {
         api.get("/event/cities")
-        .then(function(res)
-        {
-            setCities(res.data);
-        })
-        .catch(function(err)
-        {
-            console.log(err);
-        });
-
+            .then((res) => setCities(res.data))
+            .catch((err) => {
+                console.error("Unable to load cities:", err);
+                setErrorMessage("Unable to load cities. Please try again.");
+            });
 
         api.get("/event/events")
-        .then(function(res)
-        {
-            setEvents(res.data);
-        })
-        .catch(function(err)
-        {
-            console.log(err);
-        });
-
+            .then((res) => setEvents(res.data))
+            .catch((err) => {
+                console.error("Unable to load events:", err);
+                setErrorMessage("Unable to load events. Please try again.");
+            });
     }, []);
 
-
-    // CITY CHANGE
-    function doCityChange(e:any)
-    {
-        let selectedCity = e.target.value;
-
-        setCity(selectedCity);
-
-        setEvent("");
+    function doCityChange(e: React.ChangeEvent<HTMLSelectElement>) {
+        setCity(e.target.value);
+        setSelectedEvent("");
         setService("");
-
         setServices([]);
         setVendors([]);
+        setFavouriteIds([]);
+        setRatingSummary({});
+        setMyRatings({});
+        setErrorMessage("");
     }
 
-
-    // EVENT CHANGE
-    function doEventChange(e:any)
-    {
-        let selectedEvent = e.target.value;
-
-        setEvent(selectedEvent);
-
+    function doEventChange(e: React.ChangeEvent<HTMLSelectElement>) {
+        const value = e.target.value;
+        setSelectedEvent(value);
         setService("");
+        setServices([]);
         setVendors([]);
+        setErrorMessage("");
 
-
-        if(selectedEvent == "")
-        {
-            setServices([]);
-            return;
-        }
-
+        if (!value) return;
 
         setLoadingServices(true);
 
-        api.post(
-            "/event/services",
-            {
-                event: selectedEvent
-            }
-        )
-        .then(function(res)
-        {
-            setServices(res.data);
-        })
-        .catch(function(err)
-        {
-            console.log(err);
-        })
-        .finally(function()
-        {
-            setLoadingServices(false);
-        });
+        api.post("/event/services", { event: value })
+            .then((res) => setServices(res.data))
+            .catch((err) => {
+                console.error("Unable to load services:", err);
+                setErrorMessage("Unable to load services for this event.");
+            })
+            .finally(() => setLoadingServices(false));
     }
 
-
-    // SERVICE CHANGE
-    function doServiceChange(e:any)
-    {
-        let selectedService = e.target.value;
-
-        setService(selectedService);
-
-        // Vendor automatically search nahi hoga
-        // Search Vendors button se hoga
+    function doServiceChange(e: React.ChangeEvent<HTMLSelectElement>) {
+        setService(e.target.value);
         setVendors([]);
+        setErrorMessage("");
     }
 
-
-    // SEARCH VENDORS
-    function doSearchVendors()
-    {
-        if(city == "" || service == "")
-        {
-            return;
-        }
-
+    function doSearchVendors() {
+        if (!city || !selectedEvent || !service) return;
 
         setLoadingVendors(true);
+        setVendors([]);
+        setFavouriteIds([]);
+        setRatingSummary({});
+        setMyRatings({});
+        setErrorMessage("");
 
+        api.post("/event/vendors", { city, service })
+            .then((res) => {
+                setVendors(res.data);
+                loadVendorExtras(res.data);
+            })
+            .catch((err) => {
+                console.error("Unable to search vendors:", err);
+                setVendors([]);
+                setErrorMessage("Unable to find vendors. Please try again.");
+            })
+            .finally(() => setLoadingVendors(false));
+    }
 
-        api.post(
-            "/event/vendors",
-            {
-                city: city,
-                service: service
-            }
-        )
-        .then(function(res)
-        {
-            console.log("Vendors:", res.data);
+    async function loadVendorExtras(vendorList: Vendor[]) {
+        const validVendors = vendorList.filter((v) => v._id);
 
-            setVendors(res.data);
-        })
-        .catch(function(err)
-        {
-            console.log(err);
+        const results = await Promise.all(
+            validVendors.map(async (vendor) => {
+                const id = vendor._id!;
 
-            setVendors([]);
-        })
-        .finally(function()
-        {
-            setLoadingVendors(false);
+                try {
+                    const [favRes, summaryRes, myRatingRes] = await Promise.all([
+                        api.get(`/favourite/${id}`),
+                        api.get(`/rating/vendor/${id}`),
+                        api.get(`/rating/mine/${id}`)
+                    ]);
+
+                    return {
+                        id,
+                        isFavourite: favRes.data.isFavourite,
+                        summary: {
+                            averageRating: summaryRes.data.averageRating || 0,
+                            totalRatings: summaryRes.data.totalRatings || 0
+                        },
+                        myRating: myRatingRes.data.rating?.stars || 0
+                    };
+                } catch (error) {
+                    console.error("Unable to load vendor details:", error);
+                    return null;
+                }
+            })
+        );
+
+        setFavouriteIds(
+            results.filter((r) => r?.isFavourite).map((r) => r!.id)
+        );
+
+        const summaries: Record<string, {
+            averageRating: number;
+            totalRatings: number;
+        }> = {};
+
+        const ratings: Record<string, number> = {};
+
+        results.forEach((r) => {
+            if (!r) return;
+            summaries[r.id] = r.summary;
+            ratings[r.id] = r.myRating;
         });
+
+        setRatingSummary(summaries);
+        setMyRatings(ratings);
     }
 
+    async function toggleFavourite(vendorId: string) {
+        const isFavourite = favouriteIds.includes(vendorId);
 
-    function getInitial(name:string)
-    {
-        if(!name)
-        {
-            return "V";
+        try {
+            if (isFavourite) {
+                await api.delete(`/favourite/${vendorId}`);
+
+                setFavouriteIds((prev) =>
+                    prev.filter((id) => id !== vendorId)
+                );
+            } else {
+                await api.post(`/favourite/${vendorId}`);
+
+                setFavouriteIds((prev) => [...prev, vendorId]);
+            }
+        } catch (error) {
+            console.error("Unable to update favourite:", error);
         }
-
-        return name.charAt(0).toUpperCase();
     }
 
+    async function submitRating(vendorId: string, stars: number) {
+        try {
+            await api.post(`/rating/vendor/${vendorId}`, { stars });
+
+            setMyRatings((prev) => ({
+                ...prev,
+                [vendorId]: stars
+            }));
+
+            const response = await api.get(`/rating/vendor/${vendorId}`);
+
+            setRatingSummary((prev) => ({
+                ...prev,
+                [vendorId]: {
+                    averageRating: response.data.averageRating || 0,
+                    totalRatings: response.data.totalRatings || 0
+                }
+            }));
+        } catch (error) {
+            console.error("Unable to submit rating:", error);
+        }
+    }
+
+    function getInitial(name?: string) {
+        return name?.trim()
+            ? name.trim().charAt(0).toUpperCase()
+            : "V";
+    }
 
     return (
         <div className="event-page">
+            <div className="event-layout">
 
-            <style>{`
+                <section className="event-filter-card">
+                    <div className="event-eyebrow">LET'S GET STARTED</div>
+                    <h1>Find Vendors</h1>
 
-                * {
-                    box-sizing: border-box;
-                }
-
-
-                body {
-                    margin: 0;
-                    font-family: Arial, Helvetica, sans-serif;
-                    background: #f7f5fc;
-                }
-
-
-                .event-page {
-                    min-height: 100vh;
-                    background: #f7f5fc;
-                    color: #17152d;
-                }
-
-
-                /* =========================
-                   TOP BLACK BAR
-                ========================= */
-
-                .top-bar {
-                    height: 28px;
-                    background: #171717;
-                }
-
-
-                /* =========================
-                   NAVBAR
-                ========================= */
-
-                .navbar {
-                    height: 64px;
-                    background: white;
-                    border-bottom: 1px solid #eceaf1;
-
-                    display: flex;
-                    align-items: center;
-                    justify-content: space-between;
-
-                    padding: 0 38px;
-                }
-
-
-                .logo {
-                    font-size: 18px;
-                    font-weight: 800;
-                    color: #19162f;
-                    letter-spacing: -0.5px;
-                }
-
-
-                .nav-links {
-                    display: flex;
-                    align-items: center;
-                    gap: 30px;
-                }
-
-
-                .nav-links span {
-                    color: #6d6980;
-                    font-size: 11px;
-                    font-weight: 600;
-                    cursor: pointer;
-                }
-
-
-                .nav-links span:hover {
-                    color: #7041d9;
-                }
-
-
-                /* =========================
-                   MAIN
-                ========================= */
-
-                .main-container {
-                    max-width: 1180px;
-                    margin: auto;
-
-                    padding: 32px 22px 60px;
-
-                    display: grid;
-                    grid-template-columns: 235px 1fr;
-
-                    gap: 18px;
-                }
-
-
-                /* =========================
-                   LEFT FILTER
-                ========================= */
-
-                .filter-card {
-                    background: white;
-
-                    border: 1px solid #e6e1ef;
-                    border-radius: 15px;
-
-                    padding: 20px 14px;
-
-                    height: fit-content;
-
-                    box-shadow:
-                        0 5px 20px rgba(48, 35, 88, 0.04);
-                }
-
-
-                .filter-label {
-                    color: #7041d9;
-
-                    font-size: 8px;
-                    font-weight: 800;
-
-                    letter-spacing: 1.4px;
-
-                    margin-bottom: 8px;
-                }
-
-
-                .filter-card h1 {
-                    margin: 0;
-
-                    font-size: 19px;
-
-                    color: #19162f;
-
-                    letter-spacing: -0.5px;
-                }
-
-
-                .filter-description {
-                    margin: 10px 0 22px;
-
-                    color: #777388;
-
-                    font-size: 10px;
-
-                    line-height: 1.7;
-                }
-
-
-                .field {
-                    margin-bottom: 15px;
-                }
-
-
-                .field label {
-                    display: block;
-
-                    margin-bottom: 7px;
-
-                    color: #242139;
-
-                    font-size: 9px;
-
-                    font-weight: 700;
-                }
-
-
-                .field select {
-                    width: 100%;
-
-                    height: 31px;
-
-                    padding: 0 9px;
-
-                    border-radius: 7px;
-
-                    border: 1px solid #e1ddea;
-
-                    background: #faf9fd;
-
-                    color: #403b58;
-
-                    font-size: 10px;
-
-                    outline: none;
-
-                    cursor: pointer;
-                }
-
-
-                .field select:focus {
-                    border-color: #7041d9;
-
-                    box-shadow:
-                        0 0 0 2px rgba(112, 65, 217, 0.08);
-                }
-
-
-                .field select:disabled {
-                    opacity: 0.5;
-
-                    cursor: not-allowed;
-                }
-
-
-                /* SEARCH BUTTON */
-
-                .search-button {
-                    width: 100%;
-
-                    height: 33px;
-
-                    margin-top: 2px;
-
-                    border: 0;
-
-                    border-radius: 7px;
-
-                    background:
-                        linear-gradient(
-                            135deg,
-                            #7138d8,
-                            #864ce5
-                        );
-
-                    color: white;
-
-                    font-size: 10px;
-
-                    font-weight: 700;
-
-                    cursor: pointer;
-
-                    box-shadow:
-                        0 5px 12px rgba(112, 65, 217, 0.22);
-
-                    transition: 0.2s ease;
-                }
-
-
-                .search-button:hover {
-                    transform: translateY(-1px);
-
-                    box-shadow:
-                        0 8px 16px rgba(112, 65, 217, 0.27);
-                }
-
-
-                .search-button:disabled {
-                    opacity: 0.45;
-
-                    cursor: not-allowed;
-
-                    transform: none;
-
-                    box-shadow: none;
-                }
-
-
-                /* =========================
-                   RIGHT RESULT AREA
-                ========================= */
-
-                .results-card {
-                    background: white;
-
-                    border: 1px solid #e6e1ef;
-
-                    border-radius: 15px;
-
-                    padding: 18px 15px 20px;
-
-                    min-height: 400px;
-
-                    box-shadow:
-                        0 5px 20px rgba(48, 35, 88, 0.04);
-                }
-
-
-                .result-header {
-                    padding-bottom: 13px;
-
-                    border-bottom: 1px solid #ece9f2;
-
-                    display: flex;
-
-                    justify-content: space-between;
-
-                    align-items: flex-start;
-                }
-
-
-                .result-label {
-                    color: #7041d9;
-
-                    font-size: 8px;
-
-                    font-weight: 800;
-
-                    letter-spacing: 1.4px;
-
-                    margin-bottom: 5px;
-                }
-
-
-                .result-header h2 {
-                    margin: 0;
-
-                    color: #1a172d;
-
-                    font-size: 18px;
-
-                    letter-spacing: -0.4px;
-                }
-
-
-                .result-event {
-                    margin-top: 6px;
-
-                    color: #7041d9;
-
-                    font-size: 10px;
-
-                    font-weight: 700;
-                }
-
-
-                .result-description {
-                    margin: 7px 0 0;
-
-                    color: #878394;
-
-                    font-size: 9px;
-                }
-
-
-                .vendor-count {
-                    padding: 6px 12px;
-
-                    border-radius: 20px;
-
-                    background: #eee7ff;
-
-                    color: #6840c5;
-
-                    font-size: 9px;
-
-                    font-weight: 700;
-
-                    white-space: nowrap;
-                }
-
-
-                /* =========================
-                   VENDOR CARD
-                ========================= */
-
-                .vendor-list {
-                    margin-top: 14px;
-
-                    display: flex;
-
-                    flex-direction: column;
-
-                    gap: 12px;
-                }
-
-
-                .vendor-card {
-                    position: relative;
-
-                    display: grid;
-
-                    grid-template-columns: 145px 1fr;
-
-                    min-height: 230px;
-
-                    overflow: hidden;
-
-                    background: white;
-
-                    border: 1px solid #e5e1eb;
-
-                    border-radius: 14px;
-
-                    transition: 0.25s ease;
-                }
-
-
-                .vendor-card:hover {
-                    border-color: #cfc2eb;
-
-                    box-shadow:
-                        0 8px 25px rgba(61, 39, 107, 0.09);
-                }
-
-
-                /* IMAGE */
-
-                .vendor-image {
-                    width: 145px;
-
-                    height: 100%;
-
-                    min-height: 230px;
-
-                    background:
-                        linear-gradient(
-                            135deg,
-                            #eee8fb,
-                            #ddd2f3
-                        );
-
-                    display: flex;
-
-                    align-items: center;
-
-                    justify-content: center;
-
-                    overflow: hidden;
-                }
-
-
-                .vendor-image img {
-                    width: 100%;
-
-                    height: 100%;
-
-                    object-fit: cover;
-                }
-
-
-                .image-placeholder {
-                    width: 60px;
-
-                    height: 60px;
-
-                    border-radius: 50%;
-
-                    background: #7041d9;
-
-                    color: white;
-
-                    display: flex;
-
-                    align-items: center;
-
-                    justify-content: center;
-
-                    font-size: 25px;
-
-                    font-weight: 800;
-                }
-
-
-                /* VENDOR DETAILS */
-
-                .vendor-content {
-                    padding: 17px 17px 14px;
-                }
-
-
-                .vendor-title {
-                    display: flex;
-
-                    justify-content: space-between;
-
-                    align-items: center;
-
-                    gap: 10px;
-
-                    margin-bottom: 12px;
-                }
-
-
-                .vendor-title h3 {
-                    margin: 0;
-
-                    color: #19162f;
-
-                    font-size: 16px;
-                }
-
-
-                .business-tag {
-                    padding: 5px 9px;
-
-                    border-radius: 5px;
-
-                    background: #f0eaff;
-
-                    color: #7041d9;
-
-                    font-size: 8px;
-
-                    font-weight: 800;
-
-                    white-space: nowrap;
-                }
-
-
-                /* DETAILS GRID */
-
-                .details-grid {
-                    display: grid;
-
-                    grid-template-columns: 1fr 1fr;
-
-                    column-gap: 25px;
-                }
-
-
-                .detail-item {
-                    min-height: 42px;
-
-                    padding: 8px 0;
-
-                    border-top: 1px solid #efedf3;
-                }
-
-
-                .detail-item label {
-                    display: block;
-
-                    margin-bottom: 4px;
-
-                    color: #777384;
-
-                    font-size: 7px;
-
-                    font-weight: 800;
-
-                    text-transform: uppercase;
-                }
-
-
-                .detail-item p {
-                    margin: 0;
-
-                    color: #413c54;
-
-                    font-size: 9px;
-
-                    word-break: break-word;
-                }
-
-
-                .detail-item a {
-                    color: #7041d9;
-
-                    font-size: 9px;
-
-                    text-decoration: none;
-                }
-
-
-                .categories {
-                    border-top: 1px solid #efedf3;
-
-                    padding-top: 9px;
-
-                    margin-top: 2px;
-                }
-
-
-                .categories label {
-                    display: block;
-
-                    color: #777384;
-
-                    font-size: 7px;
-
-                    font-weight: 800;
-
-                    margin-bottom: 7px;
-                }
-
-
-                .category-list {
-                    display: flex;
-
-                    flex-wrap: wrap;
-
-                    gap: 5px;
-                }
-
-
-                .category {
-                    padding: 4px 7px;
-
-                    border-radius: 5px;
-
-                    background: #f5f3f9;
-
-                    color: #666176;
-
-                    font-size: 7px;
-
-                    font-weight: 600;
-                }
-
-
-                /* =========================
-                   EMPTY
-                ========================= */
-
-                .empty-result {
-                    min-height: 330px;
-
-                    display: flex;
-
-                    align-items: center;
-
-                    justify-content: center;
-
-                    flex-direction: column;
-
-                    text-align: center;
-                }
-
-
-                .empty-icon {
-                    width: 55px;
-
-                    height: 55px;
-
-                    border-radius: 16px;
-
-                    background: #f0eaff;
-
-                    color: #7041d9;
-
-                    display: flex;
-
-                    align-items: center;
-
-                    justify-content: center;
-
-                    font-size: 21px;
-
-                    margin-bottom: 13px;
-                }
-
-
-                .empty-result h3 {
-                    margin: 0 0 6px;
-
-                    font-size: 15px;
-
-                    color: #29253d;
-                }
-
-
-                .empty-result p {
-                    margin: 0;
-
-                    color: #8b8797;
-
-                    font-size: 10px;
-                }
-
-
-                /* =========================
-                   LOADING
-                ========================= */
-
-                .loading-result {
-                    min-height: 330px;
-
-                    display: flex;
-
-                    align-items: center;
-
-                    justify-content: center;
-
-                    flex-direction: column;
-                }
-
-
-                .spinner {
-                    width: 30px;
-
-                    height: 30px;
-
-                    border-radius: 50%;
-
-                    border: 3px solid #e7def9;
-
-                    border-top-color: #7041d9;
-
-                    animation: spin 0.8s linear infinite;
-                }
-
-
-                .loading-result p {
-                    margin-top: 12px;
-
-                    color: #817d90;
-
-                    font-size: 10px;
-                }
-
-
-                @keyframes spin {
-                    to {
-                        transform: rotate(360deg);
-                    }
-                }
-
-
-                /* =========================
-                   MOBILE
-                ========================= */
-
-                @media(max-width: 800px)
-                {
-                    .navbar {
-                        padding: 0 18px;
-                    }
-
-
-                    .nav-links {
-                        gap: 13px;
-                    }
-
-
-                    .main-container {
-                        grid-template-columns: 1fr;
-                    }
-
-
-                    .filter-card {
-                        width: 100%;
-                    }
-
-
-                    .vendor-card {
-                        grid-template-columns: 125px 1fr;
-                    }
-
-
-                    .vendor-image {
-                        width: 125px;
-                    }
-                }
-
-
-                @media(max-width: 560px)
-                {
-                    .nav-links {
-                        display: none;
-                    }
-
-
-                    .main-container {
-                        padding: 18px 12px 40px;
-                    }
-
-
-                    .vendor-card {
-                        grid-template-columns: 1fr;
-                    }
-
-
-                    .vendor-image {
-                        width: 100%;
-
-                        height: 190px;
-
-                        min-height: 190px;
-                    }
-
-
-                    .details-grid {
-                        grid-template-columns: 1fr;
-                    }
-
-
-                    .result-header {
-                        gap: 10px;
-                    }
-
-
-                    .result-header h2 {
-                        font-size: 16px;
-                    }
-                }
-
-            `}</style>
-
-
-            <NavBar page="events" />
-            {/* LEGACY HEADER REPLACED BY EVENTRA NAVBAR */
-            false && (<>
-
-            <div className="top-bar"></div>
-
-
-            {/* NAVBAR */}
-
-            <nav className="navbar">
-
-                <div className="logo">
-                    EventGuide
-                </div>
-
-
-                <div className="nav-links">
-
-                    <span>
-                        Home
-                    </span>
-
-                    <span>
-                        Find Services
-                    </span>
-
-                    <span>
-                        Vendors
-                    </span>
-
-                </div>
-
-            </nav>
-            </>)}
-
-
-            {/* MAIN */}
-
-            <div className="main-container">
-
-
-                {/* =========================
-                    LEFT FILTER CARD
-                ========================= */}
-
-                <div className="filter-card">
-
-                    <div className="filter-label">
-                        LET'S GET STARTED
-                    </div>
-
-
-                    <h1>
-                        Find Vendors
-                    </h1>
-
-
-                    <p className="filter-description">
-                        Select your city, event and required
-                        service to find matching vendors.
+                    <p className="event-filter-description">
+                        Select your city, event and required service to find matching vendors.
                     </p>
 
-
-                    {/* CITY */}
-
-                    <div className="field">
-
-                        <label>
-                            Select City
-                        </label>
+                    <div className="event-field">
+                        <label htmlFor="event-city">Select City</label>
 
                         <select
+                            id="event-city"
                             value={city}
                             onChange={doCityChange}
                         >
-
-                            <option value="">
-                                Select City
-                            </option>
-
-                            {
-                                cities.map(function(item, index)
-                                {
-                                    return (
-                                        <option
-                                            key={index}
-                                            value={item}
-                                        >
-                                            {item}
-                                        </option>
-                                    );
-                                })
-                            }
-
+                            <option value="">Select City</option>
+                            {cities.map((item, index) => (
+                                <option key={`${item}-${index}`} value={item}>
+                                    {item}
+                                </option>
+                            ))}
                         </select>
-
                     </div>
 
-
-                    {/* EVENT */}
-
-                    <div className="field">
-
-                        <label>
-                            Select Event
-                        </label>
+                    <div className="event-field">
+                        <label htmlFor="event-name">Select Event</label>
 
                         <select
-                            value={event}
+                            id="event-name"
+                            value={selectedEvent}
                             onChange={doEventChange}
-                            disabled={city == ""}
+                            disabled={!city}
                         >
-
-                            <option value="">
-                                Select Event
-                            </option>
-
-                            {
-                                events.map(function(item, index)
-                                {
-                                    return (
-                                        <option
-                                            key={index}
-                                            value={item.event}
-                                        >
-                                            {item.event}
-                                        </option>
-                                    );
-                                })
-                            }
-
+                            <option value="">Select Event</option>
+                            {events.map((item, index) => (
+                                <option key={`${item.event}-${index}`} value={item.event}>
+                                    {item.event}
+                                </option>
+                            ))}
                         </select>
-
                     </div>
 
-
-                    {/* SERVICE */}
-
-                    <div className="field">
-
-                        <label>
-                            Select Service
-                        </label>
+                    <div className="event-field">
+                        <label htmlFor="event-service">Select Service</label>
 
                         <select
+                            id="event-service"
                             value={service}
                             onChange={doServiceChange}
-                            disabled={event == ""}
+                            disabled={!selectedEvent || loadingServices}
                         >
-
                             <option value="">
-                                {
-                                    loadingServices
-                                        ? "Loading..."
-                                        : "Select Service"
-                                }
+                                {loadingServices ? "Loading..." : "Select Service"}
                             </option>
 
-                            {
-                                services.map(function(item, index)
-                                {
-                                    return (
-                                        <option
-                                            key={index}
-                                            value={item}
-                                        >
-                                            {item}
-                                        </option>
-                                    );
-                                })
-                            }
-
+                            {services.map((item, index) => (
+                                <option key={`${item}-${index}`} value={item}>
+                                    {item}
+                                </option>
+                            ))}
                         </select>
-
                     </div>
-
-
-                    {/* SEARCH */}
 
                     <button
-                        className="search-button"
-                        disabled={
-                            city == "" ||
-                            event == "" ||
-                            service == "" ||
-                            loadingVendors
-                        }
+                        type="button"
+                        className="event-search-button"
+                        disabled={!city || !selectedEvent || !service || loadingVendors}
                         onClick={doSearchVendors}
                     >
-                        {
-                            loadingVendors
-                                ? "Searching..."
-                                : "Search Vendors  →"
-                        }
+                        {loadingVendors ? "Searching..." : "Search Vendors →"}
                     </button>
+                </section>
 
-                </div>
-
-
-                {/* =========================
-                    RIGHT RESULTS
-                ========================= */}
-
-                <div className="results-card">
-
-
-                    {/* RESULT HEADER */}
-
-                    <div className="result-header">
-
+                <section className="event-results-card">
+                    <div className="event-results-header">
                         <div>
+                            <div className="event-eyebrow">SEARCH RESULTS</div>
+                            <h2>Available Vendors</h2>
 
-                            <div className="result-label">
-                                SEARCH RESULTS
-                            </div>
-
-                            <h2>
-                                Available Vendors
-                            </h2>
-
-
-                            {
-                                event != "" &&
-                                <div className="result-event">
-                                    {event}
+                            {selectedEvent && (
+                                <div className="event-selected-name">
+                                    {selectedEvent}
                                 </div>
-                            }
+                            )}
 
-
-                            <p className="result-description">
-                                Services for your selected event will
-                                appear here.
+                            <p>
+                                Vendors matching your selected city and service will appear here.
                             </p>
-
                         </div>
 
-
-                        {
-                            vendors.length > 0 &&
-                            <div className="vendor-count">
-                                {vendors.length} vendor
-                                {vendors.length > 1 ? "s" : ""}
-                            </div>
-                        }
-
+                        {vendors.length > 0 && !loadingVendors && (
+                            <span className="event-vendor-count">
+                                {vendors.length} vendor{vendors.length === 1 ? "" : "s"}
+                            </span>
+                        )}
                     </div>
 
-
-                    {/* LOADING */}
-
-                    {
-                        loadingVendors &&
-                        <div className="loading-result">
-
-                            <div className="spinner"></div>
-
-                            <p>
-                                Finding matching vendors...
-                            </p>
-
+                    {errorMessage && (
+                        <div className="event-error-message" role="alert">
+                            {errorMessage}
                         </div>
-                    }
+                    )}
 
+                    {loadingVendors && (
+                        <div className="event-loading">
+                            <span className="event-spinner" />
+                            <p>Finding matching vendors...</p>
+                        </div>
+                    )}
 
-                    {/* VENDORS */}
-
-                    {
-                        !loadingVendors &&
-                        vendors.length > 0 &&
-                        <div className="vendor-list">
-
-                            {
-                                vendors.map(function(item, index)
-                                {
-                                    return (
-
-                                        <div
-                                            className="vendor-card"
-                                            key={index}
-                                        >
-
-
-                                            {/* IMAGE */}
-
-                                            <div className="vendor-image">
-
-                                                {
-                                                    item.shoppicurl
-                                                    ?
-                                                    <img
-                                                        src={item.shoppicurl}
-                                                        alt={item.business}
-                                                    />
-                                                    :
-                                                    <div className="image-placeholder">
-                                                        {
-                                                            getInitial(item.name)
-                                                        }
-                                                    </div>
-                                                }
-
+                    {!loadingVendors && vendors.length > 0 && (
+                        <div className="event-vendor-list">
+                            {vendors.map((item, index) => (
+                                <article
+                                    className="event-vendor-card"
+                                    key={item._id || index}
+                                >
+                                    <div className="event-vendor-image">
+                                        {item.shoppicurl ? (
+                                            <img
+                                                src={item.shoppicurl}
+                                                alt={item.business || item.name || "Vendor"}
+                                            />
+                                        ) : (
+                                            <div className="event-image-placeholder">
+                                                {getInitial(item.name)}
                                             </div>
-
-
-                                            {/* CONTENT */}
-
-                                            <div className="vendor-content">
-
-
-                                                <div className="vendor-title">
-
-                                                    <h3>
-                                                        {
-                                                            item.business ||
-                                                            item.name ||
-                                                            "Vendor"
-                                                        }
-                                                    </h3>
-
-
-                                                    <span className="business-tag">
-                                                        {service}
-                                                    </span>
-
-                                                </div>
-
-
-                                                <div className="details-grid">
-
-
-                                                    <div className="detail-item">
-
-                                                        <label>
-                                                            Owner Name
-                                                        </label>
-
-                                                        <p>
-                                                            {item.name || "-"}
-                                                        </p>
-
-                                                    </div>
-
-
-                                                    <div className="detail-item">
-
-                                                        <label>
-                                                            Email ID
-                                                        </label>
-
-                                                        <p>
-                                                            {item.emailid || "-"}
-                                                        </p>
-
-                                                    </div>
-
-
-                                                    <div className="detail-item">
-
-                                                        <label>
-                                                            Contact Number
-                                                        </label>
-
-                                                        <p>
-                                                            {item.contact || "-"}
-                                                        </p>
-
-                                                    </div>
-
-
-                                                    <div className="detail-item">
-
-                                                        <label>
-                                                            City
-                                                        </label>
-
-                                                        <p>
-                                                            {item.city || "-"}
-                                                        </p>
-
-                                                    </div>
-
-
-                                                    <div className="detail-item">
-
-                                                        <label>
-                                                            Area
-                                                        </label>
-
-                                                        <p>
-                                                            {item.area || "-"}
-                                                        </p>
-
-                                                    </div>
-
-
-                                                    <div className="detail-item">
-
-                                                        <label>
-                                                            Full Address
-                                                        </label>
-
-                                                        <p>
-                                                            {item.address || "-"}
-                                                        </p>
-
-                                                    </div>
-
-
-                                                    <div className="detail-item">
-
-                                                        <label>
-                                                            Website
-                                                        </label>
-
-                                                        {
-                                                            item.website
-                                                            ?
-                                                            <a
-                                                                href={
-                                                                    item.website.startsWith("http")
-                                                                    ? item.website
-                                                                    : "https://" + item.website
-                                                                }
-                                                                target="_blank"
-                                                                rel="noreferrer"
-                                                            >
-                                                                {item.website}
-                                                            </a>
-                                                            :
-                                                            <p>
-                                                                -
-                                                            </p>
-                                                        }
-
-                                                    </div>
-
-
-                                                    <div className="detail-item">
-
-                                                        <label>
-                                                            Instagram ID
-                                                        </label>
-
-                                                        <p>
-                                                            {item.insta || "-"}
-                                                        </p>
-
-                                                    </div>
-
-                                                </div>
-
-
-                                                {/* CATEGORIES */}
-
-                                                {
-                                                    item.selectedCategories &&
-                                                    item.selectedCategories.length > 0 &&
-                                                    <div className="categories">
-
-                                                        <label>
-                                                            ALL REGISTERED CATEGORIES
-                                                        </label>
-
-
-                                                        <div className="category-list">
-
-                                                            {
-                                                                item.selectedCategories.map(
-                                                                    function(cat:string, catIndex:number)
-                                                                    {
-                                                                        return (
-                                                                            <span
-                                                                                className="category"
-                                                                                key={catIndex}
-                                                                            >
-                                                                                {cat}
-                                                                            </span>
-                                                                        );
-                                                                    }
-                                                                )
-                                                            }
-
-                                                        </div>
-
-                                                    </div>
-                                                }
-
-
-                                            </div>
-
+                                        )}
+                                    </div>
+
+                                    <div className="event-vendor-content">
+
+                                        <div className="event-vendor-title">
+                                            <h3>
+                                                {item.business || item.name || "Vendor"}
+                                            </h3>
+
+                                            <span className="event-business-tag">
+                                                {service}
+                                            </span>
                                         </div>
 
-                                    );
-                                })
-                            }
+                                        <div className="event-details-grid">
+                                            <div className="event-detail-item">
+                                                <label>Owner Name</label>
+                                                <p>{item.name || "-"}</p>
+                                            </div>
 
+                                            <div className="event-detail-item">
+                                                <label>Email ID</label>
+                                                <p>{item.emailid || "-"}</p>
+                                            </div>
+
+                                            <div className="event-detail-item">
+                                                <label>Contact Number</label>
+                                                <p>{item.contact || "-"}</p>
+                                            </div>
+
+                                            <div className="event-detail-item">
+                                                <label>City</label>
+                                                <p>{item.city || "-"}</p>
+                                            </div>
+
+                                            <div className="event-detail-item">
+                                                <label>Area</label>
+                                                <p>{item.area || "-"}</p>
+                                            </div>
+
+                                            <div className="event-detail-item">
+                                                <label>Full Address</label>
+                                                <p>{item.address || "-"}</p>
+                                            </div>
+
+                                            <div className="event-detail-item">
+                                                <label>Website</label>
+
+                                                {item.website ? (
+                                                    <a
+                                                        href={
+                                                            item.website.startsWith("http")
+                                                                ? item.website
+                                                                : `https://${item.website}`
+                                                        }
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                    >
+                                                        {item.website}
+                                                    </a>
+                                                ) : (
+                                                    <p>-</p>
+                                                )}
+                                            </div>
+
+                                            <div className="event-detail-item">
+                                                <label>Instagram ID</label>
+                                                <p>{item.insta || "-"}</p>
+                                            </div>
+                                        </div>
+
+                                        {!!item.selectedCategories?.length && (
+                                            <div className="event-categories">
+                                                <label>ALL REGISTERED CATEGORIES</label>
+
+                                                <div className="event-category-list">
+                                                    {item.selectedCategories.map(
+                                                        (category, categoryIndex) => (
+                                                            <span
+                                                                className="event-category"
+                                                                key={`${category}-${categoryIndex}`}
+                                                            >
+                                                                {category}
+                                                            </span>
+                                                        )
+                                                    )}
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {/* Rating and Favourite controls at the bottom */}
+                                        <div className="vendor-actions">
+
+                                            <div className="vendor-rating">
+                                                <div className="vendor-rating-summary">
+                                                    ⭐{" "}
+                                                    {ratingSummary[item._id || ""]?.averageRating ?? 0}
+                                                    {" "}(
+                                                    {ratingSummary[item._id || ""]?.totalRatings ?? 0}
+                                                    {" "}ratings)
+                                                </div>
+
+                                                <div className="vendor-rating-stars">
+                                                    {[1, 2, 3, 4, 5].map((star) => (
+                                                        <button
+                                                            key={star}
+                                                            type="button"
+                                                            onClick={() =>
+                                                                item._id && submitRating(item._id, star)
+                                                            }
+                                                            title={`Rate ${star} stars`}
+                                                            className={
+                                                                star <= (myRatings[item._id || ""] || 0)
+                                                                    ? "rating-star active"
+                                                                    : "rating-star"
+                                                            }
+                                                        >
+                                                            ★
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+
+                                            <button
+                                                type="button"
+                                                className="vendor-favourite-button"
+                                                onClick={() =>
+                                                    item._id && toggleFavourite(item._id)
+                                                }
+                                                title="Add or remove favourite"
+                                            >
+                                                {item._id && favouriteIds.includes(item._id)
+                                                    ? "❤️"
+                                                    : "🤍"}
+
+                                                <span>
+                                                    {item._id && favouriteIds.includes(item._id)
+                                                        ? "Remove Favourite"
+                                                        : "Add to Favourites"}
+                                                </span>
+                                            </button>
+
+                                        </div>
+                                    </div>
+                                </article>
+                            ))}
                         </div>
-                    }
+                    )}
 
-
-                    {/* NO VENDORS */}
-
-                    {
-                        !loadingVendors &&
-                        vendors.length == 0 &&
-                        <div className="empty-result">
-
-                            <div className="empty-icon">
-                                ✦
-                            </div>
-
-                            <h3>
-                                No vendors to display
-                            </h3>
-
+                    {!loadingVendors && vendors.length === 0 && (
+                        <div className="event-empty-result">
+                            <div className="event-empty-icon">✦</div>
+                            <h3>No vendors to display</h3>
                             <p>
-                                Select City, Event and Service,
-                                then click Search Vendors.
+                                Select a city, event and service, then click Search Vendors.
                             </p>
-
                         </div>
-                    }
-
-                </div>
-
+                    )}
+                </section>
             </div>
-
         </div>
     );
 }

@@ -1,97 +1,120 @@
 
-import  { useState } from "react";
+import { useState } from "react";
 import Citizen from "./Citizen";
 import "./CitizenDash.css";
+import Event from "../event/Event";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import Favourites from "./Favourite";
+
+
 
 const CitizenDash = () => {
-    const [activePage, setActivePage] = useState("Profile");
-    const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [activePage, setActivePage] = useState("Profile");
+  const [sidebarOpen, setSidebarOpen] = useState(true);
 
-    const menuItems = [
-        { name: "Profile", icon: "👤" },
-        { name: "Search", icon: "🔍" },
-        { name: "Favourites", icon: "❤️" },
-        { name: "My Registrations", icon: "📅" },
-        { name: "Settings", icon: "⚙️" },
-    ];
+  const navigate = useNavigate();
+  const { logout } = useAuth();
 
-    const renderContent = () => {
-        switch (activePage) {
-            case "Profile":
-                return <Citizen />;
-            case "Search":
-                return <h2>Search Events</h2>;
-            case "Favourites":
-                return <h2>Favourite Events</h2>;
-            case "My Registrations":
-                return <h2>My Registrations</h2>;
-            case "Settings":
-                return <h2>Account Settings</h2>;
-            default:
-                return <Citizen />;
-        }
-    };
+  const handleLogout = () => {
+    logout();
+    navigate("/login", { replace: true });
+  }
 
-    return (
-        <div className="citizen-dashboard">
-            <header className="citizen-header">
-                <div className="citizen-brand">
-                    <div className="brand-logo">E</div>
-                    <div>
-                        <h2>Eventra</h2>
-                        <span>EVENTS & VENDORS</span>
-                    </div>
-                </div>
+  const menuItems = [
+    { name: "Profile", icon: "👤" },
+    { name: "Search", icon: "🔍" },
+    { name: "Favourites", icon: "❤️" },
+    { name: "Settings", icon: "⚙️" },
+  ];
 
-                <div className="citizen-header-right">
-                    <span>Citizen Dashboard</span>
-                </div>
-            </header>
+  const renderContent = () => {
+    switch (activePage) {
+      case "Profile":
+        return <Citizen />;
 
-            <div className={`citizen-dashboard-body ${sidebarOpen ? "" : "sidebar-hidden"}`}>
-                {sidebarOpen && (
-                    <aside className="citizen-sidebar">
-                        <div className="sidebar-heading">MENU</div>
+      case "Search":
+        return <Event />;
 
-                        {menuItems.map((item) => (
-                            <button
-                                key={item.name}
-                                className={`sidebar-item ${activePage === item.name ? "selected" : ""}`}
-                                onClick={() => setActivePage(item.name)}
-                            >
-                                <span className="sidebar-icon">{item.icon}</span>
-                                <span>{item.name}</span>
-                            </button>
-                        ))}
-                    </aside>
-                )}
+      case "Favourites":
+        return <Favourites/>
+      case "Settings":
+        return <h2>Account Settings</h2>;
 
-                <main className="citizen-main-content">
-                    <div className="citizen-page-heading">
-                        <div className="page-title-row">
-                            <button
-                                className="sidebar-toggle"
-                                onClick={() => setSidebarOpen(!sidebarOpen)}
-                                aria-label={sidebarOpen ? "Hide menu" : "Show menu"}
-                                title={sidebarOpen ? "Hide menu" : "Show menu"}
-                            >
-                                ☰
-                            </button>
+      default:
+        return <Citizen />;
+    }
+  };
 
-                            <div>
-                                <h2>{activePage}</h2>
-                                <p>Welcome to your Eventra citizen dashboard.</p>
-                            </div>
-                        </div>
-                    </div>
+  return (
+    <div className="citizen-dashboard">
 
-                    <div className="citizen-page-content">
-                        {renderContent()}
-                    </div>
-                </main>
-            </div>
-        </div>
-    );
+      {/* Sidebar */}
+      <aside className={`citizen-sidebar ${sidebarOpen ? "open" : "closed"}`}>
+        <div className="sidebar-heading">MENU</div>
+
+        <nav className="sidebar-menu">
+          {menuItems.map((item) => (
+            <button
+              key={item.name}
+              className={`sidebar-item ${activePage === item.name ? "selected" : ""
+                }`}
+              onClick={() => setActivePage(item.name)}
+              title={item.name}
+            >
+              <span className="sidebar-icon">{item.icon}</span>
+              {sidebarOpen && (
+                <span className="sidebar-label">{item.name}</span>
+              )}
+            </button>
+          ))}
+        </nav>
+
+        {/* Logout Button */}
+        <button
+          className="sidebar-item logout-item"
+          onClick={handleLogout}
+          title="Logout"
+        >
+          <span className="sidebar-icon">🚪</span>
+          {sidebarOpen && (
+            <span className="sidebar-label">Logout</span>
+          )}
+        </button>
+
+      </aside>
+
+      {/* Main Area */}
+      <main className="citizen-main">
+
+        {/* Dashboard Header */}
+        <header className="citizen-topbar">
+          <button
+            className="sidebar-toggle"
+            onClick={() => setSidebarOpen(!sidebarOpen)}
+            aria-label="Toggle sidebar"
+            title={sidebarOpen ? "Collapse menu" : "Expand menu"}
+          >
+            ☰ 
+          </button>
+
+          <div className="topbar-title">
+            <h2>Citizen Dashboard</h2>
+            <p>Manage your Eventra account</p>
+          </div>
+        </header>
+
+        {/* Page Content */}
+        <section className="citizen-content">
+
+          <div className="citizen-page-content">
+            {renderContent()}
+          </div>
+        </section>
+
+      </main>
+    </div>
+  );
 };
 
 export default CitizenDash;
