@@ -77,9 +77,9 @@ function Vendor_reg() {
     const [statusNotice, setStatusNotice] = useState<{ type: "success" | "error" | "info"; text: string } | null>(
         navState?.fromOtp
             ? {
-                  type: "info",
-                  text: "Email verified successfully! Complete your business details below to submit your Vendor application for Admin approval.",
-              }
+                type: "info",
+                text: "Email verified successfully! Complete your business details below to submit your Vendor application for Admin approval.",
+            }
             : null
     );
 
@@ -326,13 +326,12 @@ function Vendor_reg() {
                                 </span>
                                 {vendorStatus !== "NotRegistered" && (
                                     <span
-                                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                                            vendorStatus === "Approved"
+                                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${vendorStatus === "Approved"
                                                 ? "bg-emerald-100 text-emerald-800"
                                                 : vendorStatus === "Rejected"
-                                                ? "bg-rose-100 text-rose-800"
-                                                : "bg-amber-100 text-amber-800"
-                                        }`}
+                                                    ? "bg-rose-100 text-rose-800"
+                                                    : "bg-amber-100 text-amber-800"
+                                            }`}
                                     >
                                         Application: {vendorStatus}
                                     </span>
@@ -380,44 +379,31 @@ function Vendor_reg() {
 
                     {statusNotice && (
                         <div
-                            className={`mb-6 rounded-2xl px-4 py-3 text-sm font-medium border ${
-                                statusNotice.type === "success"
+                            className={`mb-6 rounded-2xl px-4 py-3 text-sm font-medium border ${statusNotice.type === "success"
                                     ? "bg-emerald-50 border-emerald-200 text-emerald-800"
                                     : statusNotice.type === "error"
-                                    ? "bg-rose-50 border-rose-200 text-rose-800"
-                                    : "bg-violet-50 border-violet-200 text-violet-800"
-                            }`}
+                                        ? "bg-rose-50 border-rose-200 text-rose-800"
+                                        : "bg-violet-50 border-violet-200 text-violet-800"
+                                }`}
                         >
                             {statusNotice.text}
                         </div>
                     )}
 
-                    {/* Email + Fetch */}
                     <div className="mb-6">
                         <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
                             Verified Email Id
                         </label>
-                        <div className="flex flex-col sm:flex-row gap-3">
-                            <input
-                                type="email"
-                                name="emailid"
-                                value={obj.emailid}
-                                onChange={doUpdateObj}
-                                readOnly={user?.utype === "vendor"}
-                                className={`flex-1 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm ${
-                                    user?.utype === "vendor" ? "bg-slate-50 text-slate-600" : "bg-white text-slate-900"
-                                }`}
-                            />
-                            <button
-                                type="button"
-                                onClick={doFind}
-                                disabled={fetching}
-                                className="bg-slate-800 text-white px-6 py-2.5 rounded-xl text-sm font-semibold hover:bg-slate-900 disabled:opacity-60 cursor-pointer"
-                            >
-                                {fetching ? "Fetching..." : "Fetch Existing"}
-                            </button>
-                        </div>
+
+                        <input
+                            type="email"
+                            name="emailid"
+                            value={obj.emailid}
+                            readOnly
+                            className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50 text-slate-600"
+                        />
                     </div>
+
 
                     {/* Owner Name + Phone */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-5">
@@ -690,8 +676,8 @@ function Vendor_reg() {
                             {loading
                                 ? "Updating..."
                                 : vendorStatus === "Rejected"
-                                ? "Update & Resubmit Application"
-                                : "Update Profile"}
+                                    ? "Update & Resubmit Application"
+                                    : "Update Profile"}
                         </button>
                     </div>
                 </div>

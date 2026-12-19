@@ -1,5 +1,6 @@
+
 import { useEffect, useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 import NavBar from "../NavBar";
 import api from "../utils/api";
 import { useAuth } from "../context/AuthContext";
@@ -9,331 +10,337 @@ interface VendorProfile {
     name: string;
     emailid: string;
     city: string;
+    area: string;
     contact: string;
     status: string;
     selectedCategories: string[];
     shoppicurl?: string;
 }
 
-interface VendorEventItem {
-    _id: string;
-    title: string;
-    category: string;
-    date: string;
-    location: string;
-    city: string;
-    price: number;
-    status: string;
-    rejectionReason?: string;
-    image?: string;
+interface VendorStats {
+    favouriteCount: number;
+    averageRating: number;
+    totalRatings: number;
 }
 
-const EVENT_CATEGORIES = [
-    "Music and Entertainment",
-    "Sports",
-    "Technology",
-    "Education",
-    "Business",
-    "Cultural Events",
+const CATEGORIES = [
+    "Decoration",
+    "Photography",
+    "Catering",
+    "Music",
+    "Mehndi",
+    "Lighting & Sound",
+    "Venue & Hospitality",
+    "Event Planning",
 ];
 
 function VendorDashboard() {
     const { user, refreshSession } = useAuth();
-    const [vendor, setVendor] = useState<VendorProfile | null>(null);
-    const [events, setEvents] = useState<VendorEventItem[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [submitting, setSubmitting] = useState(false);
-    const [notice, setNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-    // New event form state
-    const [title, setTitle] = useState("");
-    const [category, setCategory] = useState("Music and Entertainment");
-    const [date, setDate] = useState("");
-    const [location, setLocation] = useState("");
+    const [vendor, setVendor] = useState<VendorProfile | null>(null);
+    const [stats, setStats] = useState<VendorStats>({
+        favouriteCount: 0,
+        averageRating: 0,
+        totalRatings: 0,
+    });
+
     const [city, setCity] = useState("");
-    const [price, setPrice] = useState("0");
-    const [description, setDescription] = useState("");
-    const [imageFile, setImageFile] = useState<File | null>(null);
+    const [area, setArea] = useState("");
+    const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+
+    const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
+
+    const [notice, setNotice] = useState<{
+        type: "success" | "error";
+        text: string;
+    } | null>(null);
 
     async function loadDashboard() {
         if (!user?.emailid) return;
+
         setLoading(true);
+
         try {
-            const [vendorResp, eventsResp] = await Promise.all([
-                api.post("/vendor/find", { emailid: user.emailid }),
-                api.get("/event/my-events"),
-            ]);
+            const vendorResp = await api.post("/vendor/find", {
+                emailid: user.emailid,
+            });
+
             if (vendorResp.data?.status && vendorResp.data?.doc) {
-                setVendor(vendorResp.data.doc);
+                const doc = vendorResp.data.doc;
+
+                setVendor(doc);
+                setCity(doc.city || "");
+                setArea(doc.area || "");
+                setSelectedCategories(doc.selectedCategories || []);
             }
-            if (eventsResp.data?.status) {
-                setEvents(eventsResp.data.events || []);
+
+            // Fetch engagement statistics independently
+            try {
+                const statsResp = await api.get("/rating/my-stats");
+
+                if (statsResp.data?.status) {
+                    setStats({
+                        favouriteCount: statsResp.data.favouriteCount || 0,
+                        averageRating: statsResp.data.averageRating || 0,
+                        totalRatings: statsResp.data.totalRatings || 0,
+                    });
+                }
+            } catch (statsError) {
+                console.error("Unable to load vendor statistics:", statsError);
             }
         } catch (err) {
-            console.error(err);
+            console.error("Unable to load vendor dashboard:", err);
         } finally {
             setLoading(false);
         }
     }
 
     useEffect(() => {
-        refreshSession().then(() => loadDashboard());
+        async function initialize() {
+            await refreshSession();
+            await loadDashboard();
+        }
+
+        initialize();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    if (!loading && vendor && vendor.status !== "Approved") {
-        return <Navigate to="/vendor-reg" replace />;
-    }
-
-    async function handleCreateEvent(e: React.FormEvent<HTMLFormElement>) {
+    async function handleUpdateDetails(e: React.FormEvent<HTMLFormElement>) {
         e.preventDefault();
         setNotice(null);
-        setSubmitting(true);
-        try {
-            const formData = new FormData();
-            formData.append("title", title);
-            formData.append("category", category);
-            formData.append("date", date);
-            formData.append("location", location);
-            formData.append("city", city || vendor?.city || "");
-            formData.append("price", price || "0");
-            formData.append("description", description);
-            if (imageFile) {
-                formData.append("image", imageFile);
-            }
 
-            const resp = await api.post("/event/create", formData);
+        if (!city.trim()) {
+            setNotice({ type: "error", text: "Please enter your city." });
+            return;
+        }
+
+        if (selectedCategories.length === 0) {
+            setNotice({
+                type: "error",
+                text: "Please select at least one business category.",
+            });
+            return;
+        }
+
+        setSaving(true);
+
+        try {
+            const resp = await api.post("/vendor/update-business-details", {
+                city: city.trim(),
+                area: area.trim(),
+                selectedCategories,
+            });
+
             if (resp.data?.status) {
-                setNotice({ type: "success", text: resp.data.msg || "Event submitted for Admin approval." });
-                setTitle("");
-                setDate("");
-                setLocation("");
-                setDescription("");
-                setImageFile(null);
-                loadDashboard();
+                setVendor(resp.data.doc);
+
+                setNotice({
+                    type: "success",
+                    text: resp.data.msg || "Business details updated successfully.",
+                });
             }
         } catch (err: any) {
             setNotice({
                 type: "error",
-                text: err?.response?.data?.msg || "Failed to submit event.",
+                text:
+                    err?.response?.data?.msg ||
+                    "Unable to update business details.",
             });
         } finally {
-            setSubmitting(false);
+            setSaving(false);
         }
     }
 
-    const approvedCount = events.filter((e) => e.status === "Approved").length;
-    const pendingCount = events.filter((e) => e.status === "Pending").length;
+    function toggleCategory(category: string) {
+        setSelectedCategories((previous) =>
+            previous.includes(category)
+                ? previous.filter((item) => item !== category)
+                : [...previous, category]
+        );
+    }
+
+    if (loading) {
+        return (
+            <>
+                <NavBar page="vendor" />
+                <main className="min-h-screen flex items-center justify-center bg-slate-50">
+                    <p className="text-slate-600 font-medium">
+                        Loading Vendor Dashboard...
+                    </p>
+                </main>
+            </>
+        );
+    }
+
+    if (!vendor || vendor.status !== "Approved") {
+        return <Navigate to="/vendor-reg" replace />;
+    }
 
     return (
         <>
             <NavBar page="vendor" />
+
             <main className="min-h-[calc(100vh-72px)] bg-slate-50 py-8 px-4">
                 <div className="max-w-6xl mx-auto space-y-6">
-                    {/* Vendor Header */}
-                    <div className="bg-gradient-to-r from-violet-700 to-indigo-700 rounded-3xl p-6 sm:p-8 text-white shadow-lg flex flex-col md:flex-row md:items-center md:justify-between gap-6">
-                        <div>
-                            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-emerald-400/20 text-emerald-100 border border-emerald-300/30">
-                                Approved Vendor Partner
-                            </span>
-                            <h1 className="text-2xl sm:text-3xl font-extrabold mt-3">
-                                {vendor?.business || user?.name || "Vendor Dashboard"}
-                            </h1>
-                            <p className="text-violet-100 text-sm mt-1">
-                                {vendor?.city ? `${vendor.city} • ` : ""}{user?.emailid}
+
+                    {/* Business Header */}
+                    <div className="bg-gradient-to-r from-violet-700 to-indigo-700 rounded-3xl p-6 sm:p-8 text-white shadow-lg">
+                        <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-emerald-400/20 text-emerald-100 border border-emerald-300/30">
+                            Approved Vendor Partner
+                        </span>
+
+                        <h1 className="text-2xl sm:text-3xl font-extrabold mt-3">
+                            {vendor.business || user?.name || "Vendor Dashboard"}
+                        </h1>
+
+                        <p className="text-violet-100 text-sm mt-2">
+                            {vendor.city}
+                            {vendor.area ? ` • ${vendor.area}` : ""}
+                            {" • "}
+                            {user?.emailid}
+                        </p>
+                    </div>
+
+                    {/* Vendor Engagement */}
+                    <section>
+                        <h2 className="text-lg font-extrabold text-slate-900 mb-3">
+                            Vendor Engagement
+                        </h2>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+
+                            <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                                <p className="text-xs font-bold uppercase tracking-wider text-rose-500">
+                                    Total Favourites
+                                </p>
+                                <p className="text-3xl font-extrabold text-slate-900 mt-2">
+                                    {stats.favouriteCount}
+                                </p>
+                            </div>
+
+                            <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                                <p className="text-xs font-bold uppercase tracking-wider text-amber-500">
+                                    Average Rating
+                                </p>
+                                <p className="text-3xl font-extrabold text-slate-900 mt-2">
+                                    ⭐ {stats.averageRating.toFixed(1)} / 5
+                                </p>
+                            </div>
+
+                            <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                                <p className="text-xs font-bold uppercase tracking-wider text-indigo-500">
+                                    Total Ratings
+                                </p>
+                                <p className="text-3xl font-extrabold text-slate-900 mt-2">
+                                    {stats.totalRatings}
+                                </p>
+                            </div>
+
+                        </div>
+                    </section>
+
+                    {/* Update Business Details */}
+                    <section className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-sm">
+
+                        <div className="mb-6">
+                            <h2 className="text-xl font-extrabold text-slate-900">
+                                Update Business Details
+                            </h2>
+                            <p className="text-sm text-slate-500 mt-1">
+                                Update your business categories and operating location.
                             </p>
                         </div>
-                        <div className="flex flex-wrap gap-3">
-                            <Link
-                                to="/vendor-reg"
-                                className="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-sm font-semibold transition-colors"
+
+                        {notice && (
+                            <div
+                                className={`mb-5 rounded-xl px-4 py-3 text-sm border ${
+                                    notice.type === "success"
+                                        ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                                        : "bg-rose-50 border-rose-200 text-rose-800"
+                                }`}
                             >
-                                Edit Business Profile
-                            </Link>
-                        </div>
-                    </div>
+                                {notice.text}
+                            </div>
+                        )}
 
-                    {/* Quick Stats */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs">
-                            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Total Submitted Events</p>
-                            <p className="text-3xl font-extrabold text-slate-900 mt-1">{events.length}</p>
-                        </div>
-                        <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs">
-                            <p className="text-xs font-bold uppercase tracking-wider text-emerald-600">Approved &amp; Live</p>
-                            <p className="text-3xl font-extrabold text-emerald-700 mt-1">{approvedCount}</p>
-                        </div>
-                        <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs">
-                            <p className="text-xs font-bold uppercase tracking-wider text-amber-600">Pending Admin Review</p>
-                            <p className="text-3xl font-extrabold text-amber-600 mt-1">{pendingCount}</p>
-                        </div>
-                    </div>
+                        <form onSubmit={handleUpdateDetails} className="space-y-6">
 
-                    <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-                        {/* Submit Event Form */}
-                        <div className="lg:col-span-2 bg-white rounded-3xl p-6 border border-slate-200 shadow-xs h-fit">
-                            <h2 className="text-lg font-extrabold text-slate-900 mb-1">Submit New Event</h2>
-                            <p className="text-xs text-slate-500 mb-4">
-                                Events submitted here go to the Eventra Admin for approval before appearing on the homepage.
-                            </p>
+                            {/* Categories */}
+                            <div>
+                                <label className="block text-sm font-bold text-slate-700 mb-3">
+                                    Business Categories
+                                </label>
 
-                            {notice && (
-                                <div
-                                    className={`mb-4 rounded-xl px-4 py-3 text-sm ${
-                                        notice.type === "success"
-                                            ? "bg-emerald-50 border border-emerald-200 text-emerald-800"
-                                            : "bg-rose-50 border border-rose-200 text-rose-800"
-                                    }`}
-                                >
-                                    {notice.text}
-                                </div>
-                            )}
-
-                            <form onSubmit={handleCreateEvent} className="space-y-3.5">
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-600 mb-1">Event Title *</label>
-                                    <input
-                                        type="text"
-                                        required
-                                        value={title}
-                                        onChange={(e) => setTitle(e.target.value)}
-                                        placeholder="e.g. Summer Music Fest 2026"
-                                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-600 mb-1">Category *</label>
-                                    <select
-                                        value={category}
-                                        onChange={(e) => setCategory(e.target.value)}
-                                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm bg-white"
-                                    >
-                                        {EVENT_CATEGORIES.map((c) => (
-                                            <option key={c} value={c}>{c}</option>
-                                        ))}
-                                    </select>
-                                </div>
-                                <div className="grid grid-cols-2 gap-3">
-                                    <div>
-                                        <label className="block text-xs font-bold text-slate-600 mb-1">Event Date *</label>
-                                        <input
-                                            type="date"
-                                            required
-                                            value={date}
-                                            onChange={(e) => setDate(e.target.value)}
-                                            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-xs font-bold text-slate-600 mb-1">Ticket Price (₹)</label>
-                                        <input
-                                            type="number"
-                                            min="0"
-                                            value={price}
-                                            onChange={(e) => setPrice(e.target.value)}
-                                            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                                        />
-                                    </div>
-                                </div>
-                                <div className="grid grid-cols-2 gap-3">
-                                    <div>
-                                        <label className="block text-xs font-bold text-slate-600 mb-1">Venue / Location *</label>
-                                        <input
-                                            type="text"
-                                            required
-                                            value={location}
-                                            onChange={(e) => setLocation(e.target.value)}
-                                            placeholder="Grand Arena"
-                                            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-xs font-bold text-slate-600 mb-1">City</label>
-                                        <input
-                                            type="text"
-                                            value={city}
-                                            onChange={(e) => setCity(e.target.value)}
-                                            placeholder={vendor?.city || "City"}
-                                            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                                        />
-                                    </div>
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-600 mb-1">Description</label>
-                                    <textarea
-                                        rows={3}
-                                        value={description}
-                                        onChange={(e) => setDescription(e.target.value)}
-                                        placeholder="Highlights, schedule, and inclusions..."
-                                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-600 mb-1">Event Cover Image</label>
-                                    <input
-                                        type="file"
-                                        accept="image/*"
-                                        onChange={(e) => setImageFile(e.target.files?.[0] || null)}
-                                        className="w-full text-xs text-slate-600"
-                                    />
-                                </div>
-                                <button
-                                    type="submit"
-                                    disabled={submitting}
-                                    className="w-full py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 text-white text-sm font-bold hover:brightness-105 disabled:opacity-60 cursor-pointer"
-                                >
-                                    {submitting ? "Submitting Event..." : "Submit Event for Approval"}
-                                </button>
-                            </form>
-                        </div>
-
-                        {/* Submitted Events List */}
-                        <div className="lg:col-span-3 bg-white rounded-3xl p-6 border border-slate-200 shadow-xs">
-                            <h2 className="text-lg font-extrabold text-slate-900 mb-4">Your Submitted Events</h2>
-                            {loading ? (
-                                <p className="text-sm text-slate-500">Loading events...</p>
-                            ) : events.length === 0 ? (
-                                <div className="text-center py-12 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
-                                    <p className="text-sm font-semibold text-slate-700">No events submitted yet</p>
-                                    <p className="text-xs text-slate-500 mt-1">Use the form to submit your first event to Eventra.</p>
-                                </div>
-                            ) : (
-                                <div className="space-y-3">
-                                    {events.map((ev) => (
-                                        <div
-                                            key={ev._id}
-                                            className="p-4 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                                    {CATEGORIES.map((category) => (
+                                        <label
+                                            key={category}
+                                            className={`flex items-center gap-2 p-3 rounded-xl border cursor-pointer transition ${
+                                                selectedCategories.includes(category)
+                                                    ? "border-violet-400 bg-violet-50 text-violet-800"
+                                                    : "border-slate-200 hover:bg-slate-50"
+                                            }`}
                                         >
-                                            <div>
-                                                <div className="flex items-center gap-2">
-                                                    <h3 className="font-bold text-slate-900 text-sm">{ev.title}</h3>
-                                                    <span
-                                                        className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
-                                                            ev.status === "Approved"
-                                                                ? "bg-emerald-100 text-emerald-700"
-                                                                : ev.status === "Rejected"
-                                                                ? "bg-rose-100 text-rose-700"
-                                                                : "bg-amber-100 text-amber-700"
-                                                        }`}
-                                                    >
-                                                        {ev.status}
-                                                    </span>
-                                                </div>
-                                                <p className="text-xs text-slate-500 mt-1">
-                                                    {ev.category} • {new Date(ev.date).toLocaleDateString()} • {ev.location}
-                                                </p>
-                                                {ev.status === "Rejected" && ev.rejectionReason && (
-                                                    <p className="text-xs text-rose-600 mt-1">
-                                                        Reason: {ev.rejectionReason}
-                                                    </p>
-                                                )}
-                                            </div>
-                                        </div>
+                                            <input
+                                                type="checkbox"
+                                                checked={selectedCategories.includes(category)}
+                                                onChange={() => toggleCategory(category)}
+                                                className="accent-violet-600"
+                                            />
+                                            <span className="text-sm font-medium">
+                                                {category}
+                                            </span>
+                                        </label>
                                     ))}
                                 </div>
-                            )}
-                        </div>
-                    </div>
+                            </div>
+
+                            {/* City and Area */}
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                <div>
+                                    <label className="block text-sm font-bold text-slate-700 mb-2">
+                                        City *
+                                    </label>
+
+                                    <input
+                                        type="text"
+                                        value={city}
+                                        onChange={(e) => setCity(e.target.value)}
+                                        required
+                                        placeholder="Enter your city"
+                                        className="w-full border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-bold text-slate-700 mb-2">
+                                        Locality / Area
+                                    </label>
+
+                                    <input
+                                        type="text"
+                                        value={area}
+                                        onChange={(e) => setArea(e.target.value)}
+                                        placeholder="Enter your locality"
+                                        className="w-full border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="flex justify-end border-t border-slate-100 pt-5">
+                                <button
+                                    type="submit"
+                                    disabled={saving}
+                                    className="px-7 py-3 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 text-white text-sm font-bold hover:brightness-105 disabled:opacity-60"
+                                >
+                                    {saving ? "Updating..." : "Update Details"}
+                                </button>
+                            </div>
+
+                        </form>
+                    </section>
+
                 </div>
             </main>
         </>

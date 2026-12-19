@@ -25,7 +25,7 @@ const CitizenDash = () => {
     { name: "Profile", icon: "👤" },
     { name: "Search", icon: "🔍" },
     { name: "Favourites", icon: "❤️" },
-    { name: "Settings", icon: "⚙️" },
+    
   ];
 
   const renderContent = () => {
@@ -38,8 +38,7 @@ const CitizenDash = () => {
 
       case "Favourites":
         return <Favourites/>
-      case "Settings":
-        return <h2>Account Settings</h2>;
+      
 
       default:
         return <Citizen />;
