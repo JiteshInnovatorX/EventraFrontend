@@ -73,7 +73,7 @@ function Vendor_reg() {
     const [shopPreview, setShopPreview] = useState<string>("");
     const [certPreview, setCertPreview] = useState<string>("");
     const [loading, setLoading] = useState(false);
-    const [fetching, setFetching] = useState(false);
+    
     const [statusNotice, setStatusNotice] = useState<{ type: "success" | "error" | "info"; text: string } | null>(
         navState?.fromOtp
             ? {
@@ -305,9 +305,6 @@ function Vendor_reg() {
         setCertPreview(file && file.type.startsWith("image/") ? URL.createObjectURL(file) : "");
     }
 
-    function doFind() {
-        loadVendorRecord(obj.emailid, false);
-    }
 
     const activeShopImg = shopPreview || (obj.shopPicUrl && obj.shopPicUrl !== "nopic.jpg" ? obj.shopPicUrl : "");
     const activeCertImg = certPreview || (obj.certPicUrl && obj.certPicUrl !== "nopic.jpg" ? obj.certPicUrl : "");
