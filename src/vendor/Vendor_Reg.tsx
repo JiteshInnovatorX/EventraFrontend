@@ -97,8 +97,7 @@ function Vendor_reg() {
     }, [user?.emailid]);
 
     async function loadVendorRecord(targetEmail: string, silent = false) {
-        if (!targetEmail) return;
-        setFetching(true);
+        
         try {
             const resp = await api.post("/vendor/find", { emailid: targetEmail });
             if (resp.data?.status === true && resp.data?.doc) {
@@ -140,9 +139,7 @@ function Vendor_reg() {
                     text: err?.response?.data?.msg || "Failed to fetch vendor record.",
                 });
             }
-        } finally {
-            setFetching(false);
-        }
+        } 
     }
 
     function buildFormData(dataObj: VendorFormState, isUpdate: boolean) {
